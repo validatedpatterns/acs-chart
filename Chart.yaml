@@ -1,6 +1,6 @@
 apiVersion: v2
-description: A Helm chart to serve as the Validated Patterns Template
+description: A Helm chart to manage RHACS
 keywords:
   - pattern
-name: vp-template
+name: acs
 version: 0.0.1
