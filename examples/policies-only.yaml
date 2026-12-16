@@ -1,0 +1,8 @@
+# Example values. Supply the referenced Secrets before installing.
+central:
+  enabled: false
+policies:
+  enabled: true
+  defaults:
+    scope:
+    - namespace: example-workload

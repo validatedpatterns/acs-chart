@@ -1,0 +1,28 @@
+# Apply as a cluster administrator before syncing the ACS Application.
+# Replace security, gitops, and acs-controller with the actual namespaces and SA.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: acs-operator-resource-manager
+  namespace: security
+rules:
+  - apiGroups: [platform.stackrox.io]
+    resources: [centrals, securedclusters]
+    verbs: [get, list, watch, create, update, patch, delete]
+  - apiGroups: [config.stackrox.io]
+    resources: [securitypolicies]
+    verbs: [get, list, watch, create, update, patch, delete]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: acs-operator-resource-manager
+  namespace: security
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: acs-operator-resource-manager
+subjects:
+  - kind: ServiceAccount
+    name: acs-controller
+    namespace: gitops

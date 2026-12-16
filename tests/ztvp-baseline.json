@@ -1,0 +1,398 @@
+{
+  "Central/stackrox-central-services": {
+    "central": {
+      "adminPasswordSecret": {
+        "name": "central-admin-htpasswd"
+      },
+      "exposure": {
+        "loadBalancer": {
+          "enabled": false,
+          "port": 443
+        },
+        "route": {
+          "enabled": true,
+          "reencrypt": {
+            "enabled": true,
+            "host": "central.apps.example.com"
+          }
+        }
+      },
+      "resources": {
+        "limits": {
+          "cpu": "2000m",
+          "memory": "4Gi"
+        },
+        "requests": {
+          "cpu": "500m",
+          "memory": "2Gi"
+        }
+      },
+      "db": {
+        "resources": {
+          "limits": {
+            "cpu": "500m",
+            "memory": "4Gi"
+          },
+          "requests": {
+            "cpu": "200m",
+            "memory": "2Gi"
+          }
+        }
+      }
+    },
+    "egress": {
+      "connectivityPolicy": "Online"
+    },
+    "scannerV4": {
+      "scannerComponent": "Enabled",
+      "indexer": {
+        "resources": {
+          "limits": {
+            "cpu": "1000m",
+            "memory": "2Gi"
+          },
+          "requests": {
+            "cpu": "500m",
+            "memory": "1Gi"
+          }
+        },
+        "scaling": {
+          "autoScaling": "Enabled",
+          "replicas": 1,
+          "minReplicas": 1,
+          "maxReplicas": 2
+        }
+      },
+      "matcher": {
+        "resources": {
+          "limits": {
+            "cpu": "500m",
+            "memory": "1Gi"
+          },
+          "requests": {
+            "cpu": "250m",
+            "memory": "500Mi"
+          }
+        },
+        "scaling": {
+          "replicas": 1
+        }
+      },
+      "db": {
+        "resources": {
+          "limits": {
+            "cpu": "500m",
+            "memory": "4Gi"
+          },
+          "requests": {
+            "cpu": "200m",
+            "memory": "2Gi"
+          }
+        }
+      }
+    },
+    "scanner": {
+      "analyzer": {
+        "scaling": {
+          "autoScaling": "Enabled",
+          "replicas": 1,
+          "minReplicas": 1,
+          "maxReplicas": 2
+        }
+      },
+      "scannerComponent": "Disabled"
+    },
+    "monitoring": {
+      "openshift": {
+        "enabled": true
+      }
+    }
+  },
+  "SecuredCluster/stackrox-secured-cluster-services": {
+    "clusterName": "hub",
+    "centralEndpoint": "central-stackrox.apps.example.com:443",
+    "admissionControl": {
+      "enforcement": "Enabled",
+      "listenOnCreates": true,
+      "listenOnUpdates": true,
+      "listenOnEvents": true,
+      "bypass": "BreakGlassAnnotation",
+      "contactImageScanners": "DoNotScanInline",
+      "timeoutSeconds": 20
+    },
+    "sensor": {
+      "resources": {
+        "limits": {
+          "cpu": "1000m",
+          "memory": "1Gi"
+        },
+        "requests": {
+          "cpu": "500m",
+          "memory": "500Mi"
+        }
+      }
+    },
+    "perNode": {
+      "collector": {
+        "collection": "EBPF",
+        "imageFlavor": "Regular"
+      },
+      "taintToleration": "TolerateTaints"
+    },
+    "auditLogs": {
+      "collection": "Auto"
+    },
+    "monitoring": {
+      "openshift": {
+        "enabled": true
+      }
+    },
+    "tls": {
+      "additionalCAs": []
+    }
+  },
+  "SecurityPolicy/deployments-should-have-at-least-one-egress-network-policy-as-code": {
+    "policyName": "Deployments should have at least one egress Network Policy - AS Code",
+    "description": "Alerts if deployments are missing an egress Network Policy",
+    "rationale": "Pods that lack engress Network Policies have unrestricted reachability on the network and may leveraged for a data exfiltration attack or as a jumpoing board to move laterally across the namespace or cluster.",
+    "remediation": "Create and apply an appropriate Network Policy of type engress to all Deployments. \nAs a best practice, all namespaces should have a default deny-all rule, that way individual deployments do not need a network policy unless the deployment has egress  communication requirements \nSee https://kubernetes.io/docs/concepts/services-networking/network-policies/ for details",
+    "categories": [
+      "Security Best Practices",
+      "Zero Trust"
+    ],
+    "lifecycleStages": [
+      "DEPLOY"
+    ],
+    "eventSource": "NOT_APPLICABLE",
+    "severity": "MEDIUM_SEVERITY",
+    "scope": [
+      {
+        "label": {},
+        "namespace": "qtodo"
+      },
+      {
+        "label": {},
+        "namespace": "qtodo-db"
+      }
+    ],
+    "policySections": [
+      {
+        "sectionName": "Alert on missing egress Network Policy",
+        "policyGroups": [
+          {
+            "fieldName": "Has Egress Network Policy",
+            "booleanOperator": "OR",
+            "values": [
+              {
+                "value": "false"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "SecurityPolicy/deployments-should-have-at-least-one-ingress-network-policy-as-code": {
+    "policyName": "Deployments should have at least one ingress Network Policy - AS Code",
+    "description": "Alerts if deployments are missing an ingress Network Policy",
+    "rationale": "Pods that lack ingress Network Policies have unrestricted reachability on the network and may be exposed to attacks",
+    "remediation": "Create and apply an appropriate Network Policy of type ingress to all Deployments. See https://kubernetes.io/docs/concepts/services-networking/network-policies/ for details",
+    "categories": [
+      "Security Best Practices",
+      "Zero Trust"
+    ],
+    "lifecycleStages": [
+      "DEPLOY"
+    ],
+    "eventSource": "NOT_APPLICABLE",
+    "severity": "MEDIUM_SEVERITY",
+    "scope": [
+      {
+        "label": {},
+        "namespace": "qtodo"
+      },
+      {
+        "label": {},
+        "namespace": "qtodo-db"
+      }
+    ],
+    "policySections": [
+      {
+        "sectionName": "Alert on missing ingress Network Policy",
+        "policyGroups": [
+          {
+            "fieldName": "Has Ingress Network Policy",
+            "booleanOperator": "OR",
+            "values": [
+              {
+                "value": "false"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "SecurityPolicy/prevent-runtime-privilege-escalation": {
+    "policyName": "Prevent Runtime Privilege Escalation",
+    "description": "Detects and stops containers attempting to escalate privileges at runtime",
+    "remediation": "This pod was terminated because it attempted to escalate privileges at runtime.\n\nCommon causes:\n1. Container running sudo, su, or pkexec commands\n2. Exploitation attempt using privilege escalation vulnerability\n3. Misconfigured application trying to run privileged operations\n\nRequired actions:\n1. Review pod security context - ensure runAsNonRoot: true\n2. Remove privileged binaries from container image\n3. Use proper RBAC and service accounts instead of privilege escalation\n4. Investigate if this indicates a security incident\n",
+    "categories": [
+      "Security Best Practices",
+      "Zero Trust"
+    ],
+    "lifecycleStages": [
+      "RUNTIME"
+    ],
+    "eventSource": "DEPLOYMENT_EVENT",
+    "severity": "CRITICAL_SEVERITY",
+    "enforcementActions": [
+      "KILL_POD_ENFORCEMENT"
+    ],
+    "scope": [
+      {
+        "label": {},
+        "namespace": "qtodo"
+      },
+      {
+        "label": {},
+        "namespace": "qtodo-db"
+      }
+    ],
+    "policySections": [
+      {
+        "sectionName": "Privilege Escalation Binary Execution",
+        "policyGroups": [
+          {
+            "fieldName": "Process Name",
+            "booleanOperator": "OR",
+            "values": [
+              {
+                "value": "sudo"
+              },
+              {
+                "value": "su"
+              },
+              {
+                "value": "pkexec"
+              },
+              {
+                "value": "doas"
+              },
+              {
+                "value": "runuser"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "sectionName": "Setuid Binary Execution",
+        "policyGroups": [
+          {
+            "fieldName": "Process Name",
+            "booleanOperator": "OR",
+            "values": [
+              {
+                "value": "passwd"
+              },
+              {
+                "value": "chsh"
+              },
+              {
+                "value": "chfn"
+              },
+              {
+                "value": "gpasswd"
+              },
+              {
+                "value": "newgrp"
+              },
+              {
+                "value": "mount"
+              },
+              {
+                "value": "umount"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "sectionName": "Container Escape Indicators",
+        "policyGroups": [
+          {
+            "fieldName": "Process Arguments",
+            "booleanOperator": "OR",
+            "values": [
+              {
+                "value": ".*nsenter.*"
+              },
+              {
+                "value": ".*unshare.*"
+              },
+              {
+                "value": ".*chroot /host.*"
+              },
+              {
+                "value": ".*/proc/sys/kernel.*"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "SecurityPolicy/stop-suspicious-exec": {
+    "policyName": "Stop Suspicious Exec",
+    "description": "Stops a pod if a suspicious command is executed",
+    "remediation": "Review the pod's security context and command execution history.",
+    "categories": [
+      "Security Best Practices",
+      "Zero Trust"
+    ],
+    "lifecycleStages": [
+      "RUNTIME"
+    ],
+    "eventSource": "DEPLOYMENT_EVENT",
+    "severity": "CRITICAL_SEVERITY",
+    "enforcementActions": [
+      "KILL_POD_ENFORCEMENT"
+    ],
+    "scope": [
+      {
+        "label": {},
+        "namespace": "qtodo"
+      },
+      {
+        "label": {},
+        "namespace": "qtodo-db"
+      }
+    ],
+    "policySections": [
+      {
+        "sectionName": "Suspicious Command Execution",
+        "policyGroups": [
+          {
+            "fieldName": "Process Name",
+            "booleanOperator": "OR",
+            "values": [
+              {
+                "value": "ncat"
+              },
+              {
+                "value": "nmap"
+              },
+              {
+                "value": "nc"
+              },
+              {
+                "value": "netcat"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

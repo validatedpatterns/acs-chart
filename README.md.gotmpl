@@ -1,22 +1,123 @@
-{{ template "chart.header" . }}
-{{ template "chart.deprecationWarning" . }}
+**ACS for Validated Patterns**
 
-{{ template "chart.badgesSection" . }}
+This Helm chart configures operator-managed Red Hat Advanced Cluster Security. One package contains Central, SecuredCluster, optional OIDC reconciliation, and four configurable security policies. The RHACS Operator and its CRDs must be installed by the consuming pattern.
 
-{{ template "chart.description" . }}
+The initial version is `0.1.0`. Its schema fixtures target RHACS 4.11.5. Live validation results are recorded separately. `appVersion` documents the API baseline. The consuming pattern's Subscription selects the installed operator version.
 
-This chart is used to manage RHACS
+The supported lifecycle uses Validated Patterns and Argo CD. The jobs use Argo CD Sync hooks with bounded retries. A plain Helm installation does not execute Argo CD waves and has separate upgrade semantics for Jobs.
 
-## Notable changes
+Run the [cluster prerequisite check](docs/prerequisites.md) before the first sync. RHACS 4.11.9 rejects unsafe default-role aggregation on affected OLM installations. The chart does not change cluster-wide OLM settings or recreate tainted Central resources.
 
-{{ template "chart.homepageLine" . }}
+| Example | Components and prerequisites |
+| --- | --- |
+| `examples/central-only.yaml` | Central and an existing administrator Secret |
+| `examples/hub.yaml` | Central, local CRS registration, and SecuredCluster |
+| `examples/secured-cluster-only.yaml` | SecuredCluster with an explicit Central endpoint and pre-provisioned registration material |
+| `examples/policies-only.yaml` | Four policies for an existing Central/configuration controller in the release namespace |
+| `examples/ztvp.yaml` | The ZTVP integration, including Vault-backed ExternalSecrets, OIDC, resource sizing, and scoped policies |
 
-{{ template "chart.maintainersSection" . }}
+Render a profile using Helm.
 
-{{ template "chart.sourcesSection" . }}
+```bash
+helm template acs . --namespace security -f examples/hub.yaml
+```
 
-{{ template "chart.requirementsSection" . }}
+Use the published package through a VP cluster-group Application after that version has been released.
 
-{{ template "chart.valuesSection" . }}
+```yaml
+clusterGroup:
+  applications:
+    acs:
+      name: acs
+      namespace: security
+      argoProject: hub
+      repoURL: https://charts.validatedpatterns.io
+      chart: acs
+      chartVersion: 0.1.0
+      extraValueFiles:
+        - /overrides/values-acs.yaml
+```
 
-{{ template "helm-docs.versionFooter" . }}
+For development, the cluster-group multi-source mechanism also supports a Git chart source. Set `repoURL` to the chart Git repository, `path: .`, and `chartVersion` to a tested Git commit, and omit `chart`. The pattern repository remains the source of values files.
+
+The chart defaults to Central only. Supply a Secret named `central-admin-password` in the release namespace with a `password` key, or set `central.adminPassword.secretName`. The RHACS Operator derives its authentication material. The chart never generates passwords during rendering. When `central.adminPassword.externalSecret.enabled` is true, configure its `remoteRef` and `secretStoreRef`. ESO must already be installed. The remote value is mapped to the operator's required `password` key.
+
+For administrator-password rotation with an existing Secret, create a separately named Secret with the new `password`, change `central.adminPassword.secretName`, and wait for the Application to reach Synced/Healthy. Verify that the new credential works and the old credential is rejected before retiring the old Secret. Keeping the old Secret until verification permits rollback by restoring its reference. This complete rotation and rollback sequence passed on RHACS 4.11.9. Supply credential values through your secret-management tooling, not Git or command-line literals.
+
+For an unchanged Secret name, update its data (or external source) and trigger operator reconciliation through a versioned change to `central.customize.annotations`, such as `acs.validatedpatterns.io/password-revision`. Changing only the referenced Secret did not promptly update authentication in the lab. The annotation method follows the upstream operator rotation test and may roll operator-managed workloads; the full ESO/Vault rotation sequence still requires live validation. Verify both authentication outcomes and Application convergence. Do not patch the operator-generated `central-htpasswd` Secret from a chart job.
+
+OIDC is optional. Configure `oidc.issuer`, `oidc.clientId`, and a client Secret reference, plus explicit `roleMappings`. The consuming pattern creates the identity-provider client and its role claims. The job manages the exact provider named by `oidc.name`, adopts an existing provider with that name and type, and reconciles its desired settings. It records its configuration fingerprint and managed role mappings in `<release>-oidc-state`. It removes mappings it previously managed when they are removed from values, while preserving other mappings. A partial failure can be retried without creating a second provider.
+
+Set `oidc.providerEnabled: false` to disable the managed provider through the API while keeping reconciliation enabled. Setting `oidc.enabled: false` stops reconciliation and retains existing API configuration. Changing the managed provider name requires a documented migration of the old provider and state. The chart does not delete identity-provider configuration during uninstall.
+
+Bootstrap connects to `jobs.centralEndpoint`, which defaults to `https://central.<release-namespace>.svc:443`, matching the operator-generated certificate. It verifies the server with the public `ca.pem` projected from the operator-generated `central-tls` Secret. An alternative CA Secret and key can be supplied. `jobs.tls.insecureSkipVerify` is an explicit opt-in for a test environment. Trust of the external OIDC issuer is configured on Central by the consuming pattern. The job does not restart Central to repair trust configuration.
+
+The browser endpoint and sensor endpoint have separate settings. `securedCluster.centralEndpoint` takes precedence and uses `host:port` syntax. For a local Central, the chart can derive it from the configured passthrough route and `global.localClusterDomain`. The reencrypt route is used for browser login. OIDC discovers the actual route hostname unless `oidc.uiEndpoint` is supplied. ConsoleLink can be enabled with an explicit URL or a derived route hostname.
+
+Local registration uses `securedCluster.registration.mode: create`. It recognizes CRS enrollment Secrets (`tls-cert-sensor`, `tls-cert-collector`, and `tls-cert-admission-control`) as well as complete legacy init-bundle Secret sets. The job verifies the existing SecuredCluster identity, preserves complete enrollment TLS Secrets, and reuses a valid existing CRS. New CRS credentials use the extended RHACS API, allow one registration, and expire after `validitySeconds`, which defaults to one hour. A unique registration name allows a retry after a lost API response without revoking other registrations. A generated CRS that was never persisted can remain in Central until it expires.
+
+For `registration.mode: existing`, supply a `cluster-registration-secret` Secret with the `crs` key, or retain the operator-generated enrollment TLS Secrets. Provision one registration credential for each remote cluster through your existing delivery mechanism. A remote cluster does not need Central administrator credentials. Live enrollment health should be checked in Central after deployment. Existing Secrets alone do not prove an active connection.
+
+Policies are disabled by default. The four definitions extracted from ZTVP are listed below.
+
+| Resource name | Behavior |
+| --- | --- |
+| `stop-suspicious-exec` | Runtime process detection with pod-kill enforcement |
+| `prevent-runtime-privilege-escalation` | Runtime privilege-escalation indicators with pod-kill enforcement |
+| `deployments-should-have-at-least-one-egress-network-policy-as-code` | Alert on missing egress NetworkPolicy |
+| `deployments-should-have-at-least-one-ingress-network-policy-as-code` | Alert on missing ingress NetworkPolicy |
+
+Set `policies.defaults.scope` to the intended workload namespaces or selectors. An unrestricted scope requires `allowClusterWide: true`. Each item can override fields through `spec`, including its individual scope and `disabled` flag. `enabled: false` removes that Kubernetes policy resource from the desired manifests. `spec.disabled: true` retains the resource and disables the policy in Central. Policy deletion is reconciled by the Config as Code controller and its finalizer, so keep Central available while deleting policies. Config as Code must remain enabled when these policies are managed.
+
+```yaml
+policies:
+  enabled: true
+  defaults:
+    scope:
+      - namespace: payments
+  items:
+    stop-suspicious-exec:
+      spec:
+        disabled: true
+    prevent-runtime-privilege-escalation:
+      enabled: false
+```
+
+Other policy names are supported when their `spec` supplies the required SecurityPolicy fields. Built-in definitions remain selected unless individually disabled or removed through Helm values merging.
+
+Operator settings use their CR field names under `central` and `securedCluster`. The values schema rejects unsupported fields in these maps and accepts VP's additional shared top-level values. Storage belongs under `central.db.persistence` and `central.scannerV4.db.persistence`. The former `central.persistence` field is unused by RHACS 4.11. Existing-claim names can be supplied through `persistentVolumeClaim.claimName`. Review storage changes against the live PVCs before an upgrade.
+
+| Current ZTVP value | Shared chart value or behavior |
+| --- | --- |
+| Central chart `clusterName` and secured chart `clusterName` | One `securedCluster.clusterName` |
+| Root `scanner.scannerV4` | `central.scannerV4` using operator fields such as `scannerComponent` and `scaling` |
+| Root `integration.keycloak` | `oidc`, plus independent `jobs` and `serviceAccount` settings |
+| Root `sensor`, `admissionControl`, and collector settings | `securedCluster.sensor`, `securedCluster.admissionControl`, and `securedCluster.perNode` |
+| Hardcoded policy namespace scopes | `policies.defaults.scope` or per-policy `spec.scope` |
+| `central.adminPassword.useExternalSecret` | `central.adminPassword.externalSecret.enabled` |
+| Unused image, init-bundle, network-policy, and Quay switches | Omitted from the shared interface |
+| Custom htpasswd patch job | Operator-managed password processing |
+
+The ZTVP profile preserves its effective Central and SecuredCluster settings and the four policy specs. It explicitly sets the existing CR names. Release-derived resource names are the generic default. ConsoleLink names include the namespace, and the chart creates no cluster-wide bootstrap RBAC. Job permissions include Secret creation because Kubernetes cannot restrict `create` by resource name. Read/update access is restricted to the needed named resources. Generated registration and OIDC state Secrets are retained for subsequent syncs and upgrades.
+
+SecurityPolicy rendering omits `disabled: false` and includes empty scope-selector objects, matching the RHACS 5.0 config controller's normalization. Explicit `disabled: true` and all nonempty selectors are preserved. These defaults have the same policy meaning and are accepted by the RHACS 4.11 schema; matching the controller prevents continuous Argo CD drift.
+
+The chart applies RBAC and script configuration at wave 32, optional ExternalSecrets at wave 36, Central at 41, local registration at 43, OIDC reconciliation at 44, SecuredCluster and ConsoleLink at 46, and policies at 51. Jobs wait for authenticated Central availability. Operator/CRD installation, namespace creation, and identity-provider readiness remain the consuming pattern's responsibility.
+
+For an existing ZTVP installation, preserve the CR names, actual PVC names, Secret references, and policy names. Pause parent and child automation, orphan the three former Applications without cascading deletion, and adopt their resources into the new Application. Verify Argo tracking before restoring automation. Application deletion finalizers can delete workloads even when automated pruning is disabled. Keep the previous chart revision and a supported Central backup for rollback.
+
+Run the local checks with Python 3.9 or newer and Helm 3 or 4.
+
+```bash
+python3 -m pip install -r tests/requirements.txt
+make test
+helm package .
+```
+
+The suite validates profile rendering, operator schemas, ZTVP semantic parity, endpoint and scope overrides, deterministic rendering, bounded jobs, registration recovery, OIDC rotation and partial failures, and credential-safe errors. CI runs with Helm 3.19.0 and 4.2.2. `scripts/validate_cluster.py` performs read-only readiness checks for the ZTVP profile. Image scanning, OIDC login, runtime enforcement, and remote enrollment require separate live tests.
+
+Release by pushing a version tag that matches `Chart.yaml`. The publication workflow runs the tests before calling the VP publisher. It uses organization GitHub App secrets through `secrets: inherit`, and publication is limited to `validatedpatterns/acs-chart`. The repository does not generate tags automatically, which avoids relying on a `GITHUB_TOKEN` tag push to trigger another workflow. The current VP publisher does not produce chart signatures.
+
+The original templates and policies come from [validatedpatterns/layered-zero-trust](https://github.com/validatedpatterns/layered-zero-trust) at `16197e73602b067c4c08e4f27349fb5e2c06c2a2`, under the Apache License 2.0. Test schema provenance is recorded in `tests/schemas/README.md`.
+
+{{ template "chart.valuesTable" . }}

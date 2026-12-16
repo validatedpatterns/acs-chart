@@ -1,0 +1,24 @@
+{{- if include "acs.bootstrapEnabled" . }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "acs.fullname" . }}-bootstrap
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "acs.labels" . | nindent 4 }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "32"
+data:
+  acs_bootstrap.py: |
+    {{- .Files.Get "files/scripts/acs_bootstrap.py" | nindent 4 }}
+  config.json: |
+    {{- $endpoint := default (printf "https://central.%s.svc:443" .Release.Namespace) .Values.jobs.centralEndpoint }}
+    {{- $config := dict "centralEndpoint" $endpoint "insecureSkipVerify" .Values.jobs.tls.insecureSkipVerify "timeoutSeconds" .Values.jobs.timeoutSeconds "requestTimeoutSeconds" .Values.jobs.requestTimeoutSeconds "retryIntervalSeconds" .Values.jobs.retryIntervalSeconds "stateSecretName" (printf "%s-oidc-state" (include "acs.fullname" .)) "oidc" .Values.oidc "uiRouteName" (ternary "central-reencrypt" "central" .Values.central.exposure.route.reencrypt.enabled) }}
+    {{- if .Values.securedCluster.enabled }}
+    {{- $_ := set $config "clusterName" (include "acs.clusterName" .) }}
+    {{- $_ := set $config "sensorEndpoint" (include "acs.sensorEndpoint" .) }}
+    {{- $_ := set $config "securedClusterName" (include "acs.securedClusterName" .) }}
+    {{- $_ := set $config "validitySeconds" .Values.securedCluster.registration.validitySeconds }}
+    {{- end }}
+    {{- $config | toPrettyJson | nindent 4 }}
+{{- end }}

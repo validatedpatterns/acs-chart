@@ -1,6 +1,17 @@
 apiVersion: v2
-description: A Helm chart to manage RHACS
-keywords:
-  - pattern
 name: acs
-version: 0.0.1
+description: Operator-managed Red Hat Advanced Cluster Security for Validated Patterns
+type: application
+version: 0.1.0
+appVersion: "4.11.5"
+home: https://github.com/validatedpatterns/acs-chart
+sources:
+  - https://github.com/validatedpatterns/acs-chart
+  - https://github.com/validatedpatterns/layered-zero-trust
+keywords:
+  - security
+  - acs
+  - validated-patterns
+maintainers:
+  - name: Validated Patterns Team
+    email: validatedpatterns@googlegroups.com

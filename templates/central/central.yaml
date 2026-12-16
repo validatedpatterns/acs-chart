@@ -1,0 +1,35 @@
+{{- if .Values.central.enabled }}
+{{- $exposure := deepCopy .Values.central.exposure }}
+{{- if not $exposure.route.host }}{{- $_ := unset $exposure.route "host" }}{{- end }}
+{{- if not $exposure.route.reencrypt.host }}{{- $_ := unset $exposure.route.reencrypt "host" }}{{- end }}
+apiVersion: platform.stackrox.io/v1alpha1
+kind: Central
+metadata:
+  name: {{ include "acs.centralName" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "acs.labels" . | nindent 4 }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "41"
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  central:
+    adminPasswordSecret:
+      name: {{ .Values.central.adminPassword.secretName }}
+    exposure:
+      {{- toYaml $exposure | nindent 6 }}
+    {{- with .Values.central.resources }}
+    resources:
+      {{- toYaml . | nindent 6 }}
+    {{- end }}
+    {{- with .Values.central.db }}
+    db:
+      {{- toYaml . | nindent 6 }}
+    {{- end }}
+  {{- range $key := list "scanner" "scannerV4" "configAsCode" "monitoring" "egress" "tls" "customize" }}
+  {{- with index $.Values.central $key }}
+  {{ $key }}:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  {{- end }}
+{{- end }}

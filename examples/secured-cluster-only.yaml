@@ -1,0 +1,9 @@
+# Example values. Supply the referenced Secrets before installing.
+central:
+  enabled: false
+securedCluster:
+  enabled: true
+  clusterName: example-edge
+  centralEndpoint: central.example.com:443
+  registration:
+    mode: existing
