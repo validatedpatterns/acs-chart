@@ -1,0 +1,21 @@
+{{- if .Values.securedCluster.enabled }}
+apiVersion: platform.stackrox.io/v1alpha1
+kind: SecuredCluster
+metadata:
+  name: {{ include "acs.securedClusterName" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "acs.labels" . | nindent 4 }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "46"
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  clusterName: {{ include "acs.clusterName" . | quote }}
+  centralEndpoint: {{ include "acs.sensorEndpoint" . | quote }}
+  {{- range $key := list "admissionControl" "sensor" "perNode" "scanner" "scannerV4" "auditLogs" "monitoring" "tls" "customize" }}
+  {{- with index $.Values.securedCluster $key }}
+  {{ $key }}:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  {{- end }}
+{{- end }}

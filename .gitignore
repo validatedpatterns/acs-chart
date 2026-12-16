@@ -43,3 +43,12 @@ tags
 # End of https://www.toptal.com/developers/gitignore/api/helm,vim,linux
 
 .vscode/
+
+# Python tests and chart packaging
+.cache/
+.venv/
+__pycache__/
+*.pyc
+*.tgz
+.pytest_cache/
+.ruff_cache/

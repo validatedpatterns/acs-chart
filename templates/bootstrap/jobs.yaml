@@ -1,0 +1,106 @@
+{{- $operations := list (dict "name" "register" "wave" "43" "enabled" (and .Values.securedCluster.enabled (eq .Values.securedCluster.registration.mode "create"))) (dict "name" "oidc" "wave" "44" "enabled" .Values.oidc.enabled) }}
+{{- range $op := $operations }}
+{{- if $op.enabled }}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ include "acs.fullname" $ }}-{{ $op.name }}
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    {{- include "acs.labels" $ | nindent 4 }}
+  annotations:
+    argocd.argoproj.io/sync-wave: {{ $op.wave | quote }}
+    argocd.argoproj.io/hook: Sync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+spec:
+  activeDeadlineSeconds: {{ $.Values.jobs.activeDeadlineSeconds }}
+  backoffLimit: {{ $.Values.jobs.backoffLimit }}
+  template:
+    metadata:
+      labels:
+        {{- include "acs.labels" $ | nindent 8 }}
+      annotations:
+        checksum/config: {{ include (print $.Template.BasePath "/bootstrap/configmap.yaml") $ | sha256sum }}
+    spec:
+      serviceAccountName: {{ include "acs.serviceAccount" $ }}
+      restartPolicy: Never
+      {{- with $.Values.jobs.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: bootstrap
+          image: {{ $.Values.jobs.image | quote }}
+          imagePullPolicy: {{ $.Values.jobs.imagePullPolicy }}
+          command: [python3, /opt/acs/acs_bootstrap.py, {{ $op.name | quote }}]
+          env:
+            - name: POD_NAMESPACE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          resources:
+            {{- toYaml $.Values.jobs.resources | nindent 12 }}
+          volumeMounts:
+            - name: scripts
+              mountPath: /opt/acs
+              readOnly: true
+            - name: admin
+              mountPath: /credentials/admin
+              readOnly: true
+            - name: ca
+              mountPath: /trust
+              readOnly: true
+            - name: temporary
+              mountPath: /tmp
+            {{- if eq $op.name "oidc" }}
+            - name: oidc
+              mountPath: /credentials/oidc
+              readOnly: true
+            {{- end }}
+      volumes:
+        - name: scripts
+          configMap:
+            name: {{ include "acs.fullname" $ }}-bootstrap
+        - name: admin
+          secret:
+            secretName: {{ $.Values.central.adminPassword.secretName }}
+            items:
+              - key: password
+                path: password
+        - name: ca
+          secret:
+            secretName: {{ $.Values.jobs.tls.caSecretName }}
+            optional: true
+            items:
+              - key: {{ $.Values.jobs.tls.caSecretKey }}
+                path: ca.pem
+        - name: temporary
+          emptyDir: {}
+        {{- if eq $op.name "oidc" }}
+        - name: oidc
+          secret:
+            secretName: {{ $.Values.oidc.clientSecret.secretName }}
+            items:
+              - key: {{ $.Values.oidc.clientSecret.secretKey }}
+                path: client-secret
+        {{- end }}
+      {{- with $.Values.jobs.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with $.Values.jobs.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+{{- end }}
+{{- end }}

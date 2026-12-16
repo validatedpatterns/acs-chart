@@ -1,0 +1,20 @@
+{{- if and .Values.central.enabled .Values.consoleLink.enabled }}
+apiVersion: console.openshift.io/v1
+kind: ConsoleLink
+metadata:
+  name: {{ default (printf "%s-%s" (include "acs.fullname" .) .Release.Namespace | trunc 63 | trimSuffix "-") .Values.consoleLink.name }}
+  labels:
+    {{- include "acs.labels" . | nindent 4 }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "46"
+spec:
+  {{- if .Values.consoleLink.url }}
+  href: {{ .Values.consoleLink.url | quote }}
+  {{- else }}
+  href: {{ printf "https://%s" (include "acs.uiHost" .) | quote }}
+  {{- end }}
+  location: ApplicationMenu
+  text: {{ .Values.consoleLink.text | quote }}
+  applicationMenu:
+    section: {{ .Values.consoleLink.section | quote }}
+{{- end }}

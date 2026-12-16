@@ -1,2 +1,184 @@
----
-{}
+# -- Optional conveniences supplied by the Validated Patterns framework.
+global:
+  pattern: ""
+  localClusterDomain: ""
+  localClusterName: ""
+  secretStore:
+    name: ""
+    kind: ClusterSecretStore
+
+nameOverride: ""
+fullnameOverride: ""
+
+central:
+  enabled: true
+  # -- Empty uses a release-derived name. Set explicitly when adopting an existing CR.
+  name: ""
+  adminPassword:
+    # -- Existing Secret containing a password key. The RHACS Operator handles hashing.
+    secretName: central-admin-password
+    externalSecret:
+      enabled: false
+      name: ""
+      secretStoreRef: {}
+      remoteRef:
+        key: ""
+        property: ""
+      refreshInterval: 1h
+  # -- The following maps use RHACS Central CR field names directly.
+  exposure:
+    route:
+      enabled: true
+      host: ""
+      reencrypt:
+        enabled: true
+        host: ""
+    loadBalancer:
+      enabled: false
+      port: 443
+  resources: {}
+  db: {}
+  scanner:
+    scannerComponent: Disabled
+  scannerV4:
+    scannerComponent: Enabled
+  configAsCode:
+    configAsCodeComponent: Enabled
+  monitoring:
+    openshift:
+      enabled: true
+  egress:
+    connectivityPolicy: Online
+  tls: {}
+  customize: {}
+
+securedCluster:
+  enabled: false
+  name: ""
+  # -- Required when enabled, unless global.localClusterName is supplied.
+  clusterName: ""
+  # -- host:port. Combined installations may derive this from the passthrough route.
+  centralEndpoint: ""
+  registration:
+    # -- existing uses a supplied CRS or TLS Secrets. create generates local CRS.
+    mode: existing
+    # -- Generated CRS is limited to one registration and expires after this interval.
+    validitySeconds: 3600
+  # -- The following maps use RHACS SecuredCluster CR field names directly.
+  admissionControl:
+    enforcement: Enabled
+    listenOnCreates: true
+    listenOnUpdates: true
+    listenOnEvents: true
+    bypass: BreakGlassAnnotation
+    contactImageScanners: DoNotScanInline
+    timeoutSeconds: 20
+  sensor: {}
+  perNode:
+    collector:
+      collection: CORE_BPF
+    taintToleration: TolerateTaints
+  scanner: {}
+  scannerV4: {}
+  auditLogs:
+    collection: Auto
+  monitoring:
+    openshift:
+      enabled: true
+  tls:
+    additionalCAs: []
+  customize: {}
+
+policies:
+  enabled: false
+  defaults:
+    # -- Explicit workload scopes are required unless allowClusterWide is true.
+    scope: []
+    allowClusterWide: false
+  # -- Built-in definitions can be overridden with spec. Additional names need a full spec.
+  items:
+    stop-suspicious-exec:
+      enabled: true
+      spec: {}
+    prevent-runtime-privilege-escalation:
+      enabled: true
+      spec: {}
+    deployments-should-have-at-least-one-egress-network-policy-as-code:
+      enabled: true
+      spec: {}
+    deployments-should-have-at-least-one-ingress-network-policy-as-code:
+      enabled: true
+      spec: {}
+
+oidc:
+  enabled: false
+  # -- Exact provider name managed by the job, including when adopting an existing provider.
+  name: OIDC
+  providerEnabled: true
+  issuer: ""
+  clientId: ""
+  clientSecret:
+    secretName: acs-oidc-client
+    secretKey: client-secret
+    externalSecret:
+      enabled: false
+      name: ""
+      secretStoreRef: {}
+      remoteRef:
+        key: ""
+        property: ""
+      refreshInterval: 1h
+  # -- Browser hostname, without a scheme. Empty discovers the configured Central route.
+  uiEndpoint: ""
+  claimMappings:
+    name: preferred_username
+    email: email
+    groups: groups
+    roles: roles
+  # -- Each mapping has key, value, and roleName. Removed chart-managed mappings are removed.
+  roleMappings: []
+
+jobs:
+  # -- Includes Python 3 and oc. Set a digest in environments that require immutable images.
+  image: registry.redhat.io/openshift4/ose-cli-rhel9:v4.20
+  imagePullPolicy: IfNotPresent
+  imagePullSecrets: []
+  # -- Empty derives https://central.<release-namespace>.svc:443, covered by Central's certificate.
+  centralEndpoint: ""
+  tls:
+    insecureSkipVerify: false
+    # -- Only the public CA key is projected from the operator-generated Secret.
+    caSecretName: central-tls
+    caSecretKey: ca.pem
+  timeoutSeconds: 900
+  requestTimeoutSeconds: 30
+  retryIntervalSeconds: 5
+  activeDeadlineSeconds: 1200
+  backoffLimit: 2
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      cpu: 200m
+      memory: 256Mi
+  nodeSelector: {}
+  tolerations: []
+
+serviceAccount:
+  create: true
+  name: ""
+
+rbac:
+  create: true
+
+consoleLink:
+  enabled: false
+  name: ""
+  # -- Explicit URL, or derived from configured route host and global.localClusterDomain.
+  url: ""
+  text: Advanced Cluster Security
+  section: Security
+
+externalSecrets:
+  apiVersion: external-secrets.io/v1

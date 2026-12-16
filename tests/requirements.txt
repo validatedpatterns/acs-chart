@@ -1,0 +1,4 @@
+PyYAML==6.0.3
+jsonschema==4.23.0
+ruff==0.14.10
+lupa==2.6

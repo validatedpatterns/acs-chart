@@ -1,0 +1,23 @@
+policyName: Stop Suspicious Exec
+description: Stops a pod if a suspicious command is executed
+remediation: Review the pod's security context and command execution history.
+categories:
+- Security Best Practices
+- Zero Trust
+lifecycleStages:
+- RUNTIME
+eventSource: DEPLOYMENT_EVENT
+severity: CRITICAL_SEVERITY
+enforcementActions:
+- KILL_POD_ENFORCEMENT
+policySections:
+- sectionName: Suspicious Command Execution
+  policyGroups:
+  - fieldName: Process Name
+    booleanOperator: OR
+    values:
+    - value: ncat
+    - value: nmap
+    - value: nc
+    - value: netcat
+disabled: false

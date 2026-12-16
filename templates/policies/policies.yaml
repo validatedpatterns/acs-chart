@@ -1,0 +1,49 @@
+{{- if .Values.policies.enabled }}
+{{- range $name, $item := .Values.policies.items }}
+{{- if or (not (hasKey $item "enabled")) $item.enabled }}
+{{- $base := ($.Files.Get (printf "files/policies/%s.yaml" $name) | fromYaml) | default dict }}
+{{- $spec := mergeOverwrite (deepCopy $base) (deepCopy ($item.spec | default dict)) }}
+{{- if not (hasKey $spec "scope") }}
+{{- $_ := set $spec "scope" (deepCopy $.Values.policies.defaults.scope) }}
+{{- end }}
+{{- if and (empty $spec.scope) (not $.Values.policies.defaults.allowClusterWide) }}
+{{- fail (printf "Policy %s needs a nonempty scope or policies.defaults.allowClusterWide=true" $name) }}
+{{- end }}
+{{- if not $.Values.policies.defaults.allowClusterWide }}
+{{- range $scope := $spec.scope }}
+{{- $label := $scope.label | default dict }}
+{{- $clusterLabel := $scope.clusterLabel | default dict }}
+{{- $namespaceLabel := $scope.namespaceLabel | default dict }}
+{{- if not (or $scope.namespace $scope.cluster $label.key $clusterLabel.key $namespaceLabel.key) }}
+{{- fail (printf "Policy %s contains an unrestricted scope. Set a selector or policies.defaults.allowClusterWide=true" $name) }}
+{{- end }}
+{{- end }}
+{{- end }}
+{{- $_ := required (printf "Policy %s needs spec.policyName" $name) $spec.policyName }}
+{{- /* Match the config controller's zero-value serialization without changing scope. */}}
+{{- if and (hasKey $spec "disabled") (not $spec.disabled) }}
+{{- $_ := unset $spec "disabled" }}
+{{- end }}
+{{- range $scope := $spec.scope }}
+{{- range $selector := list "label" "clusterLabel" "namespaceLabel" }}
+{{- if not (get $scope $selector) }}
+{{- $_ := set $scope $selector dict }}
+{{- end }}
+{{- end }}
+{{- end }}
+---
+apiVersion: config.stackrox.io/v1alpha1
+kind: SecurityPolicy
+metadata:
+  name: {{ $name }}
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    {{- include "acs.labels" $ | nindent 4 }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "51"
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  {{- toYaml $spec | nindent 2 }}
+{{- end }}
+{{- end }}
+{{- end }}

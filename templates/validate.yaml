@@ -1,0 +1,12 @@
+{{- if and (include "acs.bootstrapEnabled" .) (not .Values.central.enabled) -}}
+{{- fail "OIDC and create registration require central.enabled=true. Secured-only installations use registration.mode=existing" -}}
+{{- end -}}
+{{- if and .Values.policies.enabled .Values.central.enabled (eq .Values.central.configAsCode.configAsCodeComponent "Disabled") -}}
+{{- fail "policies.enabled requires Central Config as Code to be enabled" -}}
+{{- end -}}
+{{- if and .Values.consoleLink.enabled (not .Values.central.enabled) -}}
+{{- fail "consoleLink.enabled requires central.enabled=true" -}}
+{{- end -}}
+{{- if and (include "acs.bootstrapEnabled" .) (le (int .Values.jobs.activeDeadlineSeconds) (int .Values.jobs.timeoutSeconds)) -}}
+{{- fail "jobs.activeDeadlineSeconds must exceed jobs.timeoutSeconds" -}}
+{{- end -}}

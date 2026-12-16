@@ -1,0 +1,81 @@
+{{- if include "acs.bootstrapEnabled" . }}
+{{- if .Values.serviceAccount.create }}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ include "acs.serviceAccount" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "acs.labels" . | nindent 4 }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "32"
+{{- end }}
+{{- if .Values.rbac.create }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ include "acs.fullname" . }}-bootstrap
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "acs.labels" . | nindent 4 }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "32"
+rules:
+  - apiGroups: [""]
+    resources: [secrets]
+    verbs: [create]
+  - apiGroups: [""]
+    resources: [secrets]
+    verbs: [get]
+    resourceNames:
+      {{- if and .Values.securedCluster.enabled (eq .Values.securedCluster.registration.mode "create") }}
+      - cluster-registration-secret
+      - tls-cert-sensor
+      - tls-cert-collector
+      - tls-cert-admission-control
+      - sensor-tls
+      - collector-tls
+      - admission-control-tls
+      {{- end }}
+      {{- if .Values.oidc.enabled }}
+      - {{ include "acs.fullname" . }}-oidc-state
+      {{- end }}
+  {{- if and .Values.securedCluster.enabled (eq .Values.securedCluster.registration.mode "create") }}
+  - apiGroups: [platform.stackrox.io]
+    resources: [securedclusters]
+    verbs: [get]
+    resourceNames: [{{ include "acs.securedClusterName" . | quote }}]
+  {{- end }}
+  {{- if .Values.oidc.enabled }}
+  - apiGroups: [""]
+    resources: [secrets]
+    verbs: [update]
+    resourceNames: [{{ printf "%s-oidc-state" (include "acs.fullname" .) | quote }}]
+  {{- if not .Values.oidc.uiEndpoint }}
+  - apiGroups: [route.openshift.io]
+    resources: [routes]
+    verbs: [get]
+    resourceNames: [{{ ternary "central-reencrypt" "central" .Values.central.exposure.route.reencrypt.enabled | quote }}]
+  {{- end }}
+  {{- end }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ include "acs.fullname" . }}-bootstrap
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "acs.labels" . | nindent 4 }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "32"
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ include "acs.fullname" . }}-bootstrap
+subjects:
+  - kind: ServiceAccount
+    name: {{ include "acs.serviceAccount" . }}
+    namespace: {{ .Release.Namespace }}
+{{- end }}
+{{- end }}

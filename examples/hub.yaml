@@ -1,0 +1,10 @@
+# Example values. Supply the referenced Secrets before installing.
+central:
+  adminPassword:
+    secretName: acs-admin-password
+securedCluster:
+  enabled: true
+  clusterName: example-hub
+  centralEndpoint: central-security.apps.example.com:443
+  registration:
+    mode: create

@@ -1,0 +1,4 @@
+# Example values. Supply the referenced Secrets before installing.
+central:
+  adminPassword:
+    secretName: acs-admin-password
